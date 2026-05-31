@@ -1,0 +1,51 @@
+{
+  "command": "Get-ADUser -Filter * -Properties LastLogonDate | Export-Csv -Path C:\\Reports\\ad_users_audit.csv -NoTypeInformation",
+  "verdict": "benign",
+  "confidence": 0.88,
+  "summary": "Standard Active Directory audit export using Get-ADUser and Export-Csv to a local reports path. No network IOCs, no obfuscation, and no matching malicious prior sightings in process telemetry.",
+  "language": "powershell",
+  "mitre": [
+    {
+      "tactic": "Discovery",
+      "technique": "Account Discovery: Domain Account",
+      "id": "T1087.002"
+    }
+  ],
+  "iocs": [],
+  "priorSightings": [],
+  "recommendations": [
+    "Confirm the command was run by an authorized IT operations account during a scheduled audit window.",
+    "Verify C:\\Reports\\ad_users_audit.csv is stored with appropriate ACLs and not exfiltrated.",
+    "No immediate containment required based on command content alone."
+  ],
+  "dissection": [
+    {
+      "token": "Get-ADUser",
+      "start": 0,
+      "end": 10,
+      "note": "Legitimate AD enumeration cmdlet for user reporting",
+      "severity": "info"
+    },
+    {
+      "token": "-Filter *",
+      "start": 11,
+      "end": 20,
+      "note": "Broad user query — expected for audit exports",
+      "severity": "info"
+    },
+    {
+      "token": "Export-Csv",
+      "start": 49,
+      "end": 59,
+      "note": "Writes results to CSV — common admin reporting pattern",
+      "severity": "info"
+    },
+    {
+      "token": "C:\\Reports\\ad_users_audit.csv",
+      "start": 66,
+      "end": 95,
+      "note": "Local report output path",
+      "severity": "info"
+    }
+  ]
+}

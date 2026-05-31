@@ -1,0 +1,67 @@
+.caret-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.caret-glyph {
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  line-height: 1;
+  display: inline-block;
+}
+
+.caret--idle {
+  color: var(--accent);
+  animation: caret-blink 1.2s step-end infinite;
+}
+
+.caret--benign {
+  color: var(--semaphore-benign);
+  animation: caret-blink 1.4s step-end infinite;
+}
+
+.caret--suspicious {
+  color: var(--semaphore-suspicious);
+  animation: caret-blink-fast 0.55s step-end infinite;
+  transform: scaleX(0.85);
+}
+
+.caret--malicious {
+  color: var(--semaphore-malicious);
+  animation: caret-alarm 0.12s steps(2) infinite;
+}
+
+.caret-quip {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  max-width: 14rem;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes caret-blink-fast {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes caret-alarm {
+  0%,
+  100% {
+    transform: translate(0, 0) scaleX(1);
+  }
+  25% {
+    transform: translate(-1px, 1px) scaleX(1.1);
+  }
+  75% {
+    transform: translate(1px, -1px) scaleX(0.9);
+  }
+}

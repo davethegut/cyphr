@@ -1,0 +1,61 @@
+{
+  "command": "powershell.exe -EncodedCommand JABjAGwAaQBlAG4AdAAgAD0AIABOAGUAdwAtAE8AYgBqAGUAYwB0ACAAUwB5AHMAdABlAG0ALgBOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0AA==",
+  "verdict": "suspicious",
+  "confidence": 0.78,
+  "summary": "PowerShell invoked with a Base64 -EncodedCommand blob, a common obfuscation technique to hide intent. No network IOCs in the command, but prior encoded-command execution on WIN-DEV-03 suggests repeated obfuscated scripting on that host.",
+  "language": "powershell",
+  "mitre": [
+    {
+      "tactic": "Defense Evasion",
+      "technique": "Obfuscated Files or Information",
+      "id": "T1027"
+    },
+    {
+      "tactic": "Execution",
+      "technique": "Command and Scripting Interpreter: PowerShell",
+      "id": "T1059.001"
+    }
+  ],
+  "iocs": [],
+  "priorSightings": [
+    {
+      "host": "WIN-DEV-03",
+      "timestamp": "2026-05-26T08:33:19.000Z",
+      "commandLine": "powershell.exe -EncodedCommand JABjAGwAaQBlAG4AdAAgAD0AIABOAGUAdwAtAE8AYgBqAGUAYwB0ACAAUwB5AHMAdABlAG0ALgBOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0AA=="
+    },
+    {
+      "host": "WIN-DEV-03",
+      "timestamp": "2026-05-21T19:44:02.000Z",
+      "commandLine": "powershell.exe -NoP -W Hidden -Enc JABjAGwAaQBlAG4AdAAgAD0AIABOAGUAdwAtAE8AYgBqAGUAYwB0ACAAUwB5AHMAdABlAG0ALgBOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0AA=="
+    }
+  ],
+  "recommendations": [
+    "Decode the -EncodedCommand blob in a sandbox and inspect for network or persistence behavior.",
+    "Review WIN-DEV-03 PowerShell Script Block Logging for paired cleartext commands.",
+    "Enable constrained language mode or signing policies on developer workstations if appropriate.",
+    "Correlate with recent logon events for devuser on WIN-DEV-03."
+  ],
+  "dissection": [
+    {
+      "token": "powershell.exe",
+      "start": 0,
+      "end": 14,
+      "note": "PowerShell interpreter",
+      "severity": "warn"
+    },
+    {
+      "token": "-EncodedCommand",
+      "start": 15,
+      "end": 30,
+      "note": "Base64-encoded command — hides script content from casual inspection",
+      "severity": "danger"
+    },
+    {
+      "token": "JABjAGwAaQBlAG4AdAAgAD0AIABOAGUAdwAtAE8AYgBqAGUAYwB0ACAAUwB5AHMAdABlAG0ALgBOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0AA==",
+      "start": 31,
+      "end": 143,
+      "note": "Opaque Base64 payload — requires decoding to assess intent",
+      "severity": "danger"
+    }
+  ]
+}

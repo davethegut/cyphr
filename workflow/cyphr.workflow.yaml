@@ -1,0 +1,266 @@
+# Cyphr command/script analysis workflow
+#
+# Hunt step uses elasticsearch.esql.query (not ai.agent search tools) because:
+# - Deterministic, reproducible prior-sighting results for demo validation
+# - No extra LLM latency/cost on the hot path
+# - First-class connector in workflow examples (traditional_triage.yml, esql_to_index.yml)
+# - IOC matching is mechanical (field equality / substring), not reasoning-heavy
+#
+# compose_verdict fuses classify + hunt into AnalysisVerdict (see app/src/types.ts)
+
+version: "1"
+name: cyphr_script_analysis
+description: >
+  Analyzes a pasted command or script: classify intent and MITRE/IOCs,
+  hunt logs-cyphr.process-default for prior sightings, compose final verdict.
+enabled: true
+triggers:
+  - type: manual
+    inputs:
+      type: object
+      properties:
+        script:
+          type: string
+          description: Suspicious command or script pasted by the user
+      required:
+        - script
+steps:
+  - name: classify
+    type: ai.agent
+    config:
+      agent-id: script-intent-classifier
+      connector-id: REPLACE_WITH_CONNECTOR_ID
+    with:
+      message: |
+        Analyze this pasted command/script. Return structured classification only
+        (no priorSightings, no recommendations).
+
+        Pasted command/script:
+        ```
+        {{ inputs.script }}
+        ```
+      schema:
+        type: object
+        properties:
+          verdict:
+            type: string
+            enum:
+              - benign
+              - suspicious
+              - malicious
+            description: Overall verdict label
+          confidence:
+            type: number
+            description: Confidence score strictly between 0 and 1 (never 1.0)
+          summary:
+            type: string
+            description: One-paragraph analyst summary
+          language:
+            type: string
+            description: Detected language or shell (powershell, bash, cmd, python, etc.)
+          mitre:
+            type: array
+            items:
+              type: object
+              properties:
+                tactic:
+                  type: string
+                technique:
+                  type: string
+                id:
+                  type: string
+              required:
+                - tactic
+                - technique
+                - id
+          iocs:
+            type: array
+            items:
+              type: object
+              properties:
+                type:
+                  type: string
+                value:
+                  type: string
+                note:
+                  type: string
+              required:
+                - type
+                - value
+                - note
+          dissection:
+            type: array
+            items:
+              type: object
+              properties:
+                token:
+                  type: string
+                start:
+                  type: number
+                end:
+                  type: number
+                note:
+                  type: string
+                severity:
+                  type: string
+                  enum:
+                    - info
+                    - warn
+                    - danger
+              required:
+                - token
+                - start
+                - end
+                - note
+                - severity
+        required:
+          - verdict
+          - confidence
+          - summary
+          - language
+          - mitre
+          - iocs
+          - dissection
+
+  # Prior-sighting hunt: ES|QL over seeded process telemetry (logs-cyphr.process-default).
+  # Liquid builds OR clauses from classifier IOCs; empty IOC list yields no rows.
+  - name: hunt
+    type: elasticsearch.esql.query
+    with:
+      format: json
+      query: |
+        FROM logs-cyphr.process-default
+        | WHERE @timestamp > NOW() - 14 days
+        | WHERE (
+        {% assign iocs = steps.classify.output.structured_output.iocs %}
+        {% if iocs and iocs.size > 0 %}
+        {% for ioc in iocs %}
+        process.command_line LIKE "*{{ ioc.value }}*" OR destination.domain == "{{ ioc.value }}" OR destination.ip == "{{ ioc.value }}" OR url.original LIKE "*{{ ioc.value }}*"
+        {% unless forloop.last %} OR {% endunless %}
+        {% endfor %}
+        {% else %}
+        1 == 0
+        {% endif %}
+        )
+        | KEEP @timestamp, host.name, process.command_line
+        | SORT @timestamp DESC
+        | LIMIT 50
+
+  - name: compose_verdict
+    type: ai.agent
+    config:
+      agent-id: verdict-composer
+      connector-id: REPLACE_WITH_CONNECTOR_ID
+    with:
+      message: |
+        Compose the final Cyphr AnalysisVerdict.
+
+        ## Original pasted command/script
+        ```
+        {{ inputs.script }}
+        ```
+
+        ## Classification (structured)
+        {{ steps.classify.output.structured_output | json:2 }}
+
+        ## Hunt results (ES|QL on logs-cyphr.process-default)
+        {{ steps.hunt.output | json:2 }}
+      schema:
+        type: object
+        properties:
+          verdict:
+            type: string
+            enum:
+              - benign
+              - suspicious
+              - malicious
+          confidence:
+            type: number
+          summary:
+            type: string
+          language:
+            type: string
+          mitre:
+            type: array
+            items:
+              type: object
+              properties:
+                tactic:
+                  type: string
+                technique:
+                  type: string
+                id:
+                  type: string
+              required:
+                - tactic
+                - technique
+                - id
+          iocs:
+            type: array
+            items:
+              type: object
+              properties:
+                type:
+                  type: string
+                value:
+                  type: string
+                note:
+                  type: string
+              required:
+                - type
+                - value
+                - note
+          priorSightings:
+            type: array
+            items:
+              type: object
+              properties:
+                host:
+                  type: string
+                timestamp:
+                  type: string
+                commandLine:
+                  type: string
+              required:
+                - host
+                - timestamp
+                - commandLine
+          recommendations:
+            type: array
+            items:
+              type: string
+          dissection:
+            type: array
+            items:
+              type: object
+              properties:
+                token:
+                  type: string
+                start:
+                  type: number
+                end:
+                  type: number
+                note:
+                  type: string
+                severity:
+                  type: string
+                  enum:
+                    - info
+                    - warn
+                    - danger
+              required:
+                - token
+                - start
+                - end
+                - note
+                - severity
+        required:
+          - verdict
+          - confidence
+          - summary
+          - language
+          - mitre
+          - iocs
+          - priorSightings
+          - recommendations
+          - dissection
